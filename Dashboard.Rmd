@@ -1,0 +1,263 @@
+---
+title: "Child Health and Nutrition"
+output: 
+flexdashboard::flex_dashboard:
+orientation: columns
+vertical_layout: fill
+theme: spacelab
+runtime: shiny
+---
+
+```{r setup, include=FALSE}
+library(flexdashboard)
+library(ggplot2)
+library(readxl)
+library(dplyr)
+library(tidyverse)
+library(scales)
+library(tidyr)
+library(plotly)
+library(shiny)
+
+# read data
+table1 <- read_excel("./Data/Table01.xlsx")
+table2 <- read_excel("./Data/Table02.xlsx")
+table3 <- read_excel("./Data/Table03.xlsx")
+
+```
+
+
+# Birth Trends
+
+Row {.tabset .tabset-fade}
+-------------------------------------
+
+
+### Live Births by year
+
+```{r, fig.width=18, fig.height= 6 }
+
+ggplot(table1, aes(x=Year, y=Total)) +
+  geom_line(color = "steelblue", size = 1.5) +
+  geom_point(color = "darkblue", size = 2) +
+  labs(title= "Yearly Total Live Births",
+       x = "Year",
+       y = "Number of Births")  +
+  scale_x_continuous(breaks = seq(min(table1$Year), max(table1$Year), by = 2)) 
+
+```
+
+
+### Live Births by sex
+
+```{r, fig.width=18, fig.height= 6}
+
+# Reshape to long format
+df <- table1 %>%
+  pivot_longer(cols = c(Male, Female),
+               names_to = "Gender",
+               values_to = "Count")
+
+# Plot
+ggplot(df, aes(x = Year, y = Count, color = Gender)) +
+  geom_line(size = 1.2) +
+  geom_point(size = 2) +
+  labs(title = "Live Births by Gender",
+       x = "Year",
+       y = "Number of Births") +
+  theme_minimal() +
+  scale_x_continuous(breaks = seq(min(table1$Year), max(table1$Year), by = 2))
+
+```
+
+
+
+
+# Mortality Trends 
+
+Row {.tabset .tabset-fade}
+-------------------------------------
+
+### Mortality Trends by Year
+
+```{r, fig.width=12}
+
+
+# Fix types: make Total/Male/Female numeric, "N.A." -> NA
+table2_clean <- table2 %>%
+  mutate(across(c(Total, Male, Female), ~ parse_number(as.character(.))))
+
+# Re-plot
+ggplot(table2_clean, aes(x = Year, y = Total)) +
+  geom_line(size = 1.2, color ="steelblue") +
+  scale_y_continuous(
+    breaks = pretty_breaks(8),
+    labels = number_format(accuracy = 0.1)  
+    
+  ) +
+  labs(title = "Infant Mortality Rate(IMR) by Year", x = "Year", y = "Infant Mortality Rate") +
+  scale_x_continuous(breaks = seq(min(table2_clean$Year), max(table2_clean$Year), by =2))
+
+
+```
+
+
+
+
+
+### Mortality Trends by Sex
+
+```{r, fig.width=12}
+
+
+table2_long <- table2_clean %>% 
+  pivot_longer(cols = c(Male,Female),
+               names_to = "Gender",
+               values_to = "Count")
+  
+  
+ggplot(table2_long, aes(x=Year, y=Count, colour = Gender))+
+  geom_line(size=1.2) +
+  scale_y_continuous(
+    breaks = pretty_breaks(6),
+    labels = number_format(accuracy = 0.1)
+  )+
+  scale_x_continuous(
+    breaks = seq(min(table2_clean$Year),          max(table2_clean$Year), by =2))+
+  labs(
+    title = "Infant Mortality Rate(IMR) by Year", 
+    x = "Year", 
+    y = "Infant Mortality Rate"
+    )
+
+
+
+
+```
+
+
+
+
+
+
+# Nutritional Status of Children
+
+Row {.tabset .tabset-fade}
+-------------------------------------
+
+### Nutrition Indicators by Category 
+
+```{r}
+
+
+# Read data
+underweight_df <- read_excel("./Data/Table03.xlsx", sheet= "Under Weight") %>%
+  pivot_longer(cols = `2015`:`2021`, names_to = "Year", values_to = "Underweight")
+
+stunting_df <- read_excel("./Data/Table03.xlsx", sheet= "Stunting") %>%
+  pivot_longer(cols = `2015`:`2021`, names_to = "Year", values_to = "Stunting")
+
+wasting_df <- read_excel("./Data/Table03.xlsx", sheet= "Wasting") %>%
+  pivot_longer(cols = `2015`:`2021`, names_to = "Year", values_to = "Wasting")
+
+# Merge all
+combined_df <- underweight_df %>%
+  left_join(stunting_df, by = c("Region", "Year")) %>%
+  left_join(wasting_df, by = c("Region", "Year"))
+
+# Create separate heatmaps
+heat_underweight <- plot_ly(
+  combined_df,
+  x = ~Year, y = ~Region, z = ~Underweight,
+  type = "heatmap", colors = "Reds"
+) %>% layout(title = "Underweight % by Region and Year")
+
+heat_stunting <- plot_ly(
+  combined_df,
+  x = ~Year, y = ~Region, z = ~Stunting,
+  type = "heatmap", colors = "Blues"
+) %>% layout(title = "Stunting % by Region and Year")
+
+heat_wasting <- plot_ly(
+  combined_df,
+  x = ~Year, y = ~Region, z = ~Wasting,
+  type = "heatmap", colors = "Greens"
+) %>% layout(title = "Wasting % by Region and Year")
+
+# Combine with dropdown menu
+fig <- subplot(heat_underweight) %>%
+  layout(
+    updatemenus = list(
+      list(
+        y = 1.2,
+        buttons = list(
+          list(method = "update",
+               args = list(list(z = list(combined_df$Underweight)),
+                           list(title = "Underweight % by Region and Year")),
+               label = "Underweight"),
+          list(method = "update",
+               args = list(list(z = list(combined_df$Stunting)),
+                           list(title = "Stunting % by Region and Year")),
+               label = "Stunting"),
+          list(method = "update",
+               args = list(list(z = list(combined_df$Wasting)),
+                           list(title = "Wasting % by Region and Year")),
+               label = "Wasting")
+        )
+      )
+    )
+  )
+
+fig
+
+```
+
+
+
+### Nutrition Indicators by Region
+
+
+```{r, fig.height=6}
+
+
+# Read your Excel file
+last_df <- read_excel("./Data/Table03.xlsx", sheet = "data")
+
+# Reshape to long format
+last_df_long <- last_df %>%
+  pivot_longer(
+    cols = `2015`:`2021`,
+    names_to = "Year",
+    values_to = "Percentage"
+  ) %>%
+  mutate(Year = as.numeric(Year))
+
+# UI: Region selector
+selectInput("region", "Choose Region:",
+            choices = unique(last_df_long$Region),
+            selected = "Sri Lanka")
+
+# Plot
+renderPlot({
+  last_df_long %>%
+    filter(Region == input$region) %>%
+    ggplot(aes(x = factor(Year), y = Percentage, fill = Category)) +
+    geom_bar(stat = "identity", position = "dodge") +
+    
+  scale_y_continuous(limits = c(min(last_df_long$Percentage),          max(last_df_long$Percentage)),
+    breaks = seq(min(last_df_long$Percentage),          max(last_df_long$Percentage), by =2))+
+    scale_x_discrete(drop = FALSE) +
+    labs(
+      title = paste("Nutrition Status for", input$region),
+      x = "Year",
+      y = "Percentage (%)"
+    ) +
+    scale_fill_brewer(palette = "Set2") +
+    theme_minimal() +
+    theme(
+      axis.text.x = element_text(angle = 45, hjust = 1, size = 10),
+      plot.margin = margin(t = 10, r = 10, b = 35, l = 10) # extra bottom margin
+    )
+}, height = 450, width = 700)
+
+```
